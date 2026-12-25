@@ -160,7 +160,7 @@ export function appCommands(c: AppCommandContext): AppCommand[] {
     { id: "file.rename", title: "Rename project", group: "File", keywords: "name title переименовать название проект", run: () => document.querySelector<HTMLInputElement>(".tb-project")?.focus() },
     { id: "export.wav", title: "Export song as WAV…", group: "File", keywords: "render lossless экспорт вав сохранить звук", run: () => void openDialog("export", { args: { format: "wav" } }) },
     { id: "export.mp3", title: "Export song as MP3…", group: "File", keywords: "render экспорт мп3 сохранить звук", run: () => void openDialog("export", { args: { format: "mp3" } }) },
-    { id: "export.stems", title: "Export stems…", group: "File", keywords: "tracks wav separate экспорт стемы дорожки по отдельности", run: () => void openDialog("export", { args: { format: "stems" } }) },
+    { id: "export.stems", title: "Export all tracks…", group: "File", keywords: "stems instruments mixer wav mp3 separate экспорт всех дорожек стемы инструменты по отдельности", run: () => void openDialog("export", { args: { what: "tracks" } }) },
     ...(c.exporting ? [{ id: "export.show", title: "Show the running export", group: "File", keywords: "progress percent background прогресс экспорта фоновый", run: () => void openDialog("export") }] : []),
     ...(c.exporting ? [{ id: "export.cancel", title: "Cancel the running export", group: "File", keywords: "stop отменить остановить экспорт", run: c.cancelExport }] : []),
     ...(c.showExport ? [{ id: "export.folder", title: "Show the exported file in its folder", group: "File", keywords: "explorer finder open last render открыть папку экспорт файл", run: c.showExport }] : []),

@@ -5,7 +5,7 @@ import { ExportDialog } from "../components/ExportDialog";
 import { MissingPluginsDialog } from "../components/MissingPluginsDialog";
 import { PluginFoldersDialog } from "../components/PluginFoldersDialog";
 import { SaveVersionDialog } from "../components/SaveVersionDialog";
-import type { ExportFormat, Project, RescanResult } from "../types";
+import type { ExportFormat, ExportWhat, Project, RescanResult } from "../types";
 import { vcsApi, type PluginNeed } from "../vcs/vcsApi";
 import { defineDialog, openDialog, type DialogDef } from "./dialogStore";
 
@@ -30,18 +30,19 @@ export function appDialogs(ctx: AppDialogContext): DialogDef[] {
       prepare: (args) => ({ tab: args?.tab ?? "about" }),
       render: ({ args, close }) => <AboutPanel initialTab={args.tab} onClose={close} />,
     }),
-    defineDialog<{ format: ExportFormat }>({
+    defineDialog<{ what: ExportWhat; format: ExportFormat }>({
       id: "export",
       title: "Export song",
-      keywords: "render wav mp3 stems bounce экспорт сохранить звук",
+      keywords: "render wav mp3 stems tracks bounce экспорт сохранить звук дорожки",
       fields: [
-        { id: "format", label: "Export format", keywords: "wav mp3 stems формат" },
+        { id: "what", label: "Export song or tracks", keywords: "stems instruments mixer separate дорожки инструменты" },
+        { id: "format", label: "Export format", keywords: "wav mp3 формат" },
         { id: "quality", label: "Export quality", keywords: "bitrate bit depth качество битрейт" },
         { id: "sampleRate", label: "Export sample rate", keywords: "44.1 48 khz частота" },
       ],
-      prepare: (args) => ({ format: args?.format ?? "wav" }),
+      prepare: (args) => ({ what: args?.what ?? "song", format: args?.format ?? "wav" }),
       render: ({ args, close }) => (
-        <ExportDialog project={ctx.project} initialFormat={args.format} sampleRate={ctx.sampleRate} onClose={close} />
+        <ExportDialog project={ctx.project} initialWhat={args.what} initialFormat={args.format} sampleRate={ctx.sampleRate} onClose={close} />
       ),
     }),
   ];

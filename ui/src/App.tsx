@@ -1741,7 +1741,7 @@ export const App: React.FC = () => {
         }}
         editorMode={view === "rack" ? null : view === "roll" ? "roll" : rightPaneMode}
         onSetEditorMode={handleSetEditorMode}
-        onExport={(format) => void openDialog("export", { args: { format } })}
+        onExport={(args) => void openDialog("export", { args })}
         songMode={songMode}
         onSetSongMode={handleSetSongMode}
         onToggleBrowser={() => setShowBrowser((v) => !v)}

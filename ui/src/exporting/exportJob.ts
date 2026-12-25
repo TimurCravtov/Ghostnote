@@ -49,6 +49,8 @@ export const fmtTime = (sec: number) => {
   return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, "0")}`;
 };
 
+export const countTracks = (n: number) => `${n} ${n === 1 ? "track" : "tracks"}`;
+
 /** Asks where to save and starts. False if the user picked no place. */
 export async function startExport(options: ExportOptions): Promise<boolean> {
   const before = ended;
@@ -79,7 +81,7 @@ export function connectExports(setHint: (hint: string) => void, quiet: () => boo
     progress: (progress) => set({ running: { name: state.running?.name ?? "the song", progress } }),
     done: (r) => {
       end({ kind: "done", name: fileName(r.path), ...r });
-      say(r.files ? `Exported ${r.files} stems to ${r.path}` : `Exported ${fmtTime(r.seconds)} to ${r.path}`);
+      say(r.files ? `Exported ${countTracks(r.files)} to ${r.path}` : `Exported ${fmtTime(r.seconds)} to ${r.path}`);
     },
     failed: (error) => {
       end({ kind: "failed", error });

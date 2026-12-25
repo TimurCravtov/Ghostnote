@@ -1,5 +1,5 @@
-/** Which stems an export will write: the same grouping the engine uses (one per mixer track). */
-import type { Project } from "./types";
+/** Which files an export of the tracks will write: the same grouping the engine uses. */
+import type { Project, StemSplit } from "./types";
 import { MIXER_INSERTS } from "./types";
 import { heardTracks } from "./routing";
 
@@ -7,7 +7,6 @@ export interface Stem {
   /** Mixer track (1-based), or `null` for instruments routed straight to master. */
   insert: number | null;
   name: string;
-  channels: number;
 }
 
 /** The arrangement's steps per bar; a channel "plays" if any pattern on the playlist has notes for it. */
@@ -24,7 +23,7 @@ function playingChannels(project: Project): Set<number> {
   return used;
 }
 
-export function stemList(project: Project): Stem[] {
+export function stemList(project: Project, split: StemSplit): Stem[] {
   const playing = playingChannels(project);
   const anySolo = project.channels.some((c) => c.solo);
   const heard = heardTracks(project);
@@ -38,9 +37,9 @@ export function stemList(project: Project): Stem[] {
   }
   return [...groups.entries()]
     .sort(([a], [b]) => (a ?? 0) - (b ?? 0))
-    .map(([insert, names]) => ({
-      insert,
-      channels: names.length,
-      name: insert === null ? "Master (direct)" : names.length === 1 ? names[0] : `${names[0]} +${names.length - 1}`,
-    }));
+    .flatMap(([insert, names]) => {
+      if (split === "instrument") return names.map((name) => ({ insert, name }));
+      const name = insert === null ? "Master (direct)" : names.length === 1 ? names[0] : `${names[0]} +${names.length - 1}`;
+      return [{ insert, name }];
+    });
 }

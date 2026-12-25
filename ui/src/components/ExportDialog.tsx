@@ -3,11 +3,12 @@ import { songGrid, songTime } from "../tempo/songTime";
 import { Download, X } from "lucide-react";
 import { ExportProgress } from "../exporting";
 import { fmtTime, startExport, useIsExporting } from "../exporting/exportJob";
-import type { ExportFormat, ExportOptions, Project } from "../types";
+import type { ExportFormat, ExportOptions, ExportWhat, Project, StemSplit } from "../types";
 import { stemList } from "../stems";
 
 interface ExportDialogProps {
   project: Project;
+  initialWhat: ExportWhat;
   initialFormat: ExportFormat;
   sampleRate: number;
   onClose: () => void;
@@ -20,12 +21,17 @@ const WAV_DEPTHS = [
 ];
 const MP3_RATES = [128, 192, 256, 320];
 const SAMPLE_RATES = [44_100, 48_000];
+const SPLITS: { split: StemSplit; label: string; hint: string }[] = [
+  { split: "mixer", label: "Mixer track", hint: "As in the mixer" },
+  { split: "instrument", label: "Instrument", hint: "Every sound on its own" },
+];
 const STORE_KEY = "depeche.export";
 
 interface Saved {
   bits: number;
   kbps: number;
   sampleRate: number;
+  split: StemSplit;
 }
 
 function loadSaved(fallbackRate: number): Saved {
@@ -35,20 +41,23 @@ function loadSaved(fallbackRate: number): Saved {
       bits: WAV_DEPTHS.some((d) => d.bits === s.bits) ? s.bits : 24,
       kbps: MP3_RATES.includes(s.kbps) ? s.kbps : 320,
       sampleRate: SAMPLE_RATES.includes(s.sampleRate) ? s.sampleRate : fallbackRate,
+      split: s.split === "instrument" ? "instrument" : "mixer",
     };
   } catch {
-    return { bits: 24, kbps: 320, sampleRate: fallbackRate };
+    return { bits: 24, kbps: 320, sampleRate: fallbackRate, split: "mixer" };
   }
 }
 
-/** File → Export: format, quality and sample rate, then it renders in the background. While it does, this shows how far it is. */
+/** File → Export: the song or its tracks, format, quality and sample rate, then it renders in the background. While it does, this shows how far it is. */
 export const ExportDialog: React.FC<ExportDialogProps> = ({
   project,
+  initialWhat,
   initialFormat,
   sampleRate,
   onClose,
 }) => {
   const defaultRate = SAMPLE_RATES.includes(sampleRate) ? sampleRate : 48_000;
+  const [what, setWhat] = useState<ExportWhat>(initialWhat);
   const [format, setFormat] = useState<ExportFormat>(initialFormat);
   const [saved, setSaved] = useState<Saved>(() => loadSaved(defaultRate));
   const [error, setError] = useState<string>();
@@ -81,15 +90,12 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   const barCount = Math.round(songGrid(project).count(songBars) * 100) / 100;
   const [slowest, fastest] = songTime(project).range(songBars).map(Math.round);
 
-  // Estimated file size: WAV is exact, MP3 follows the bitrate.
-  const stems = useMemo(() => (format === "stems" ? stemList(project) : []), [format, project]);
-  const wavMb = (songSeconds + 4) * saved.sampleRate * 2 * (saved.bits / 8) / 1e6;
-  const sizeMb =
-    format === "stems"
-      ? wavMb * stems.length
-      : format === "wav"
-        ? (songSeconds * saved.sampleRate * 2 * (saved.bits / 8)) / 1e6
-        : (songSeconds * saved.kbps * 1000) / 8 / 1e6;
+  const tracks = what === "tracks";
+  const stems = useMemo(() => (tracks ? stemList(project, saved.split) : []), [tracks, saved.split, project]);
+
+  // Estimated size: WAV is exact, MP3 follows the bitrate. Every track has 4 s for its tail.
+  const bytesPerSecond = format === "wav" ? saved.sampleRate * 2 * (saved.bits / 8) : (saved.kbps * 1000) / 8;
+  const sizeMb = ((tracks ? (songSeconds + 4) * stems.length : songSeconds) * bytesPerSecond) / 1e6;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -100,10 +106,13 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   }, [onClose]);
 
   const start = () => {
-    const options: ExportOptions =
-      format === "mp3"
-        ? { format, kbps: saved.kbps, sample_rate: saved.sampleRate }
-        : { format, bits: saved.bits, sample_rate: saved.sampleRate };
+    const options: ExportOptions = {
+      what,
+      format,
+      sample_rate: saved.sampleRate,
+      ...(format === "mp3" ? { kbps: saved.kbps } : { bits: saved.bits }),
+      ...(tracks ? { split: saved.split } : {}),
+    };
     setError(undefined);
     setAsking(true);
     startExport(options)
@@ -116,7 +125,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
     <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal export-dialog" role="dialog" aria-label="Export song">
         <div className="modal-head">
-          <span className="modal-title">{!watching && format === "stems" ? "Export stems" : "Export song"}</span>
+          <span className="modal-title">{!watching && tracks ? "Export tracks" : "Export song"}</span>
           <button className="icon-btn sm" onClick={onClose} title="Close (Esc)">
             <X size={13} />
           </button>
@@ -140,6 +149,36 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
               )}
             </div>
 
+            <div className="export-row" data-field="what">
+              <span className="export-label">Export</span>
+              <div className="seg">
+                <button className={!tracks ? "active" : ""} onClick={() => setWhat("song")} title="Everything in one file">
+                  Whole song
+                </button>
+                <button className={tracks ? "active" : ""} onClick={() => setWhat("tracks")} title="A file for every track">
+                  All tracks
+                </button>
+              </div>
+            </div>
+
+            {tracks && (
+              <div className="export-row">
+                <span className="export-label">A file for each</span>
+                <div className="export-choices">
+                  {SPLITS.map((o) => (
+                    <button
+                      key={o.split}
+                      className={`export-choice ${saved.split === o.split ? "active" : ""}`}
+                      onClick={() => setSaved((s) => ({ ...s, split: o.split }))}
+                    >
+                      <span>{o.label}</span>
+                      <span className="export-choice-hint">{o.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="export-row" data-field="format">
               <span className="export-label">Format</span>
               <div className="seg">
@@ -149,15 +188,12 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                 <button className={format === "mp3" ? "active" : ""} onClick={() => setFormat("mp3")}>
                   MP3
                 </button>
-                <button className={format === "stems" ? "active" : ""} onClick={() => setFormat("stems")} title="One WAV per mixer track">
-                  Stems
-                </button>
               </div>
             </div>
 
             <div className="export-row" data-field="quality">
               <span className="export-label">Quality</span>
-              {format !== "mp3" ? (
+              {format === "wav" ? (
                 <div className="export-choices">
                   {WAV_DEPTHS.map((d) => (
                     <button
@@ -203,16 +239,16 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
               </div>
             </div>
 
-            {format === "stems" && songBars > 0 && (
+            {tracks && songBars > 0 && (
               <div className="export-stems">
                 <div className="export-stems-head">
                   {stems.length > 0
-                    ? `${stems.length} WAV files, one per mixer track, all the same length. Master effects and the master fader are not applied.`
+                    ? `${stems.length} ${format.toUpperCase()} ${stems.length === 1 ? "file" : "files, all the same length"}. Master effects and the master fader are not applied.`
                     : "No instrument plays in the composition, so there is nothing to export."}
                 </div>
                 <ol className="export-stem-list">
                   {stems.map((s, i) => (
-                    <li key={`${s.insert ?? "m"}`}>
+                    <li key={i}>
                       <span className="export-stem-n">{String(i + 1).padStart(2, "0")}</span>
                       <span className="export-stem-name">{s.name}</span>
                       <span className="item-meta">{s.insert === null ? "direct to master" : `mixer ${s.insert}`}</span>
@@ -226,7 +262,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 
             <div className="modal-foot">
               <span className="item-meta">{songBars > 0 ? `≈ ${sizeMb.toFixed(1)} MB` : ""}</span>
-              <button className="btn-primary" disabled={asking || songBars <= 0 || (format === "stems" && stems.length === 0)} onClick={start}>
+              <button className="btn-primary" disabled={asking || songBars <= 0 || (tracks && stems.length === 0)} onClick={start}>
                 <Download size={13} />
                 Export…
               </button>

@@ -239,13 +239,17 @@ export interface AutomationClip {
   muted: boolean;
 }
 
-export type ExportFormat = "wav" | "mp3" | "stems";
+export type ExportFormat = "wav" | "mp3";
+/** The whole song in one file, or a file for every track. */
+export type ExportWhat = "song" | "tracks";
+/** What gets a file of its own when tracks are exported. */
+export type StemSplit = "mixer" | "instrument";
 
 /** What the engine reports when an export finishes. */
 export interface ExportDone {
   path: string;
   seconds: number;
-  /** Stems: how many files were written. */
+  /** Tracks: how many files were written. */
   files?: number;
   /** Song: gated programme loudness (LUFS) and highest sample (dBFS). */
   lufs?: number;
@@ -253,6 +257,9 @@ export interface ExportDone {
 }
 
 export interface ExportOptions {
+  what: ExportWhat;
+  /** Tracks only. */
+  split?: StemSplit;
   format: ExportFormat;
   /** WAV: 16, 24, or 32 (float). */
   bits?: number;

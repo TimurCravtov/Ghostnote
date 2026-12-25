@@ -1,7 +1,7 @@
 import React from "react";
 import { Download, FolderOpen, X } from "lucide-react";
 import { defineDialog, openDialog } from "../dialogs/dialogStore";
-import { cancelExport, dismissExport, fmtTime, showExport, useExport } from "./exportJob";
+import { cancelExport, countTracks, dismissExport, fmtTime, showExport, useExport } from "./exportJob";
 import { Bar, percent } from "./Bar";
 import { ExportQuitDialog } from "./ExportQuitDialog";
 import "./exporting.css";
@@ -37,7 +37,7 @@ export const ExportNotice: React.FC<{ statusBar: boolean }> = ({ statusBar }) =>
       {result.kind === "done" ? (
         <>
           <span className="export-notice-text" title={result.path}>
-            <strong>{result.files ? `Exported ${result.files} stems` : `Exported ${result.name}`}</strong>
+            <strong>{result.files ? `Exported ${countTracks(result.files)}` : `Exported ${result.name}`}</strong>
             <span>
               {fmtTime(result.seconds)}
               {result.lufs !== undefined && ` · ${db(result.lufs)} LUFS`}

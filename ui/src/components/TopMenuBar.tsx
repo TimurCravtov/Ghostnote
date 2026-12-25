@@ -22,7 +22,7 @@ import {
   Timer,
   SlidersHorizontal,
 } from "lucide-react";
-import type { ExportFormat, PluginDescriptor, Project, Telemetry, WorkspaceView } from "../types";
+import type { ExportFormat, ExportWhat, PluginDescriptor, Project, Telemetry, WorkspaceView } from "../types";
 import { DEMO_SONGS, type DemoSongId } from "../bridge";
 import { Knob } from "./Knob";
 import { WindowControls } from "./WindowControls";
@@ -117,7 +117,7 @@ interface TopMenuBarProps {
   /** Checks the open project for plugins this computer lacks. */
   onCheckProjectPlugins?: () => void;
   /** Opens the export dialog with this format chosen. */
-  onExport: (format: ExportFormat) => void;
+  onExport: (args: { what: ExportWhat; format?: ExportFormat }) => void;
   /** Song mode plays the arrangement; pattern mode loops the current pattern. */
   songMode: boolean;
   onSetSongMode: (song: boolean) => void;
@@ -394,17 +394,17 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
             </button>
             <div className="menu-sep" />
             <div className="menu-label">Export song</div>
-            <button onClick={run(() => onExport("wav"))}>
+            <button onClick={run(() => onExport({ what: "song", format: "wav" }))}>
               <span>As WAV…</span>
               <span className="menu-meta">lossless</span>
             </button>
-            <button onClick={run(() => onExport("mp3"))}>
+            <button onClick={run(() => onExport({ what: "song", format: "mp3" }))}>
               <span>As MP3…</span>
               <span className="menu-meta">128–320 kbps</span>
             </button>
-            <button onClick={run(() => onExport("stems"))}>
-              <span>As stems…</span>
-              <span className="menu-meta">one WAV per mixer track</span>
+            <button onClick={run(() => onExport({ what: "tracks" }))}>
+              <span>All tracks…</span>
+              <span className="menu-meta">a file for each</span>
             </button>
             <button onClick={run(() => onExportMidi(false))}>
               <span>As MIDI…</span>
