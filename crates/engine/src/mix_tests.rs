@@ -5,7 +5,7 @@ use dspf_host::PluginRegistry;
 use super::*;
 use crate::model::{ArrangementClip, EffectSlot, InsertSend, Project};
 use crate::render::{RenderChannel, RenderFxSlot, render_song_with_fx};
-use crate::stems::{conform_length, stem_groups, stem_needs, stem_project};
+use crate::stems::{StemSplit, conform_length, stem_groups, stem_needs, stem_project};
 
 const SR: f32 = 48_000.0;
 const COMPRESSOR: &str = "org.depeche.fx.compressor";
@@ -335,7 +335,7 @@ fn stems_go_through_groups_and_hear_their_keys_and_add_up_to_the_mix() {
     p.mixer[2].sends = vec![InsertSend { target: 7, level: 0.5 }];
     p.mixer[6].effects[0] = late(123);
     let mix = both(&p);
-    let groups = stem_groups(&p);
+    let groups = stem_groups(&p, StemSplit::Mixer);
     assert_eq!(groups.len(), 3);
     let mut sum = vec![0.0; 90_000];
     for g in &groups {
@@ -350,6 +350,29 @@ fn stems_go_through_groups_and_hear_their_keys_and_add_up_to_the_mix() {
         }
     }
     for i in [STEP, STEP * 6, STEP * 12] {
+        assert!((sum[i] - mix[i]).abs() < 0.005, "step {}: {} and {}", i / STEP, sum[i], mix[i]);
+    }
+}
+
+#[test]
+fn instruments_sharing_a_mixer_track_get_stems_that_add_up_to_the_mix() {
+    let mut p = project(&[0, 8, 2]);
+    p.channels[1].mixer_track = p.channels[0].mixer_track;
+    p.mixer[0].volume = 0.7;
+    p.mixer[0].pan = -0.4;
+    let mix = both(&p);
+    assert_eq!(stem_groups(&p, StemSplit::Mixer).len(), 2);
+    let groups = stem_groups(&p, StemSplit::Instrument);
+    assert_eq!(groups.len(), 3);
+    let mut sum = vec![0.0; mix.len()];
+    for g in &groups {
+        let needs = stem_needs(&p, g);
+        assert_eq!(needs.channel_ids, g.channel_ids);
+        let stem = export_some(&stem_project(&p, g), &p, &needs.channel_ids, Some(&needs.inserts));
+        assert!(stem.iter().any(|x| x.abs() > 0.01), "{} is heard", g.name);
+        sum.iter_mut().zip(&stem).for_each(|(s, x)| *s += x);
+    }
+    for i in [STEP, STEP * 6, STEP * 9, STEP * 12] {
         assert!((sum[i] - mix[i]).abs() < 0.005, "step {}: {} and {}", i / STEP, sum[i], mix[i]);
     }
 }

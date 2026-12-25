@@ -523,7 +523,7 @@ pub fn stems(l: &Loaded, h: &mut Headless, out_dir: &Path, sample_rate: u32, bit
     if !(22_050..=192_000).contains(&sample_rate) || ![16, 24, 32].contains(&bits) {
         return Err("sample rate must be 22050-192000 and bits 16, 24 or 32".into());
     }
-    let groups = engine::stem_groups(&l.project);
+    let groups = engine::stem_groups(&l.project, engine::StemSplit::Mixer);
     if groups.is_empty() {
         return Err("nothing plays in the arrangement, so there are no stems".into());
     }

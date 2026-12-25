@@ -1,4 +1,5 @@
-//! Stems: one audio file per mixer track, so a song can be mixed or remastered elsewhere.
+//! Stems: one audio file per mixer track or per instrument, so a song can be mixed or remastered
+//! elsewhere.
 //!
 //! Each stem is the song rendered with only that track's instruments heard, through the track's
 //! own effects, volume and pan, and on through the groups and sends it feeds. Master effects and the master fader are left out, and every stem
@@ -16,7 +17,20 @@ use crate::render::{RenderedAudio, SongSchedule};
 /// Seconds kept after the song for reverb and release tails; longer tails are cut.
 pub const STEM_TAIL_SECONDS: f32 = 4.0;
 
+/// What gets a file of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StemSplit {
+    /// Every mixer track, with all the instruments that feed it.
+    #[default]
+    Mixer,
+    /// Every instrument, also when several share a mixer track. Each goes through that track's
+    /// effects alone, so a compressor there does not hear the others.
+    Instrument,
+}
+
 /// One stem: the instruments that feed one mixer track, or the ones that go straight to master.
+/// Split by instrument, a single one of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StemGroup {
     /// The mixer track (1-based), `None` for instruments routed straight to master.
@@ -28,7 +42,7 @@ pub struct StemGroup {
 
 /// The stems a project produces. Muted and solo settings are respected, and instruments that
 /// never play in the arrangement make no stem.
-pub fn stem_groups(project: &Project) -> Vec<StemGroup> {
+pub fn stem_groups(project: &Project, split: StemSplit) -> Vec<StemGroup> {
     let schedule = SongSchedule::build(project);
     let any_solo = project.channels.iter().any(|c| c.solo);
     let heard = crate::routing::heard(project);
@@ -51,6 +65,14 @@ pub fn stem_groups(project: &Project) -> Vec<StemGroup> {
         }
     }
 
+    if split == StemSplit::Instrument {
+        return by_insert
+            .into_iter()
+            .flat_map(|(insert, channels)| {
+                channels.into_iter().map(move |c| StemGroup { insert, name: c.name.clone(), channel_ids: vec![c.id] })
+            })
+            .collect();
+    }
     by_insert
         .into_iter()
         .map(|(insert, channels)| {
@@ -156,7 +178,7 @@ mod tests {
         p.channels[0].mixer_track = Some(3);
         p.channels[1].mixer_track = Some(3);
         p.channels[2].mixer_track = None;
-        let groups = stem_groups(&p);
+        let groups = stem_groups(&p, StemSplit::Mixer);
         let shared = groups.iter().find(|g| g.insert == Some(3)).expect("track 3 stem");
         assert_eq!(shared.channel_ids, vec![ids[0], ids[1]]);
         assert!(shared.name.ends_with("+1"), "{}", shared.name);
@@ -171,6 +193,25 @@ mod tests {
     }
 
     #[test]
+    fn split_by_instrument_every_one_that_plays_gets_its_own_stem() {
+        let mut p = song();
+        p.channels[0].mixer_track = Some(3);
+        p.channels[1].mixer_track = Some(3);
+        p.channels[2].mixer_track = None;
+        let mut by_mixer: Vec<u32> = stem_groups(&p, StemSplit::Mixer).iter().flat_map(|g| g.channel_ids.clone()).collect();
+        let groups = stem_groups(&p, StemSplit::Instrument);
+        let mut ids: Vec<u32> = groups.iter().flat_map(|g| g.channel_ids.clone()).collect();
+        assert_eq!(groups.len(), ids.len(), "one instrument each");
+        for g in &groups {
+            let ch = p.channels.iter().find(|c| c.id == g.channel_ids[0]).unwrap();
+            assert_eq!((g.name.as_str(), g.insert), (ch.name.as_str(), ch.mixer_track));
+        }
+        ids.sort();
+        by_mixer.sort();
+        assert_eq!(ids, by_mixer, "the same instruments are heard either way");
+    }
+
+    #[test]
     fn muted_and_silent_instruments_make_no_stem() {
         let mut p = song();
         let silent = p.channels.last().unwrap().id;
@@ -180,7 +221,7 @@ mod tests {
         }
         let muted = p.channels[0].id;
         p.channels[0].muted = true;
-        let ids: Vec<u32> = stem_groups(&p).iter().flat_map(|g| g.channel_ids.clone()).collect();
+        let ids: Vec<u32> = stem_groups(&p, StemSplit::Mixer).iter().flat_map(|g| g.channel_ids.clone()).collect();
         assert!(!ids.contains(&silent), "never plays");
         assert!(!ids.contains(&muted), "muted");
         assert!(!ids.is_empty());
@@ -191,7 +232,7 @@ mod tests {
         let mut p = song();
         p.master_volume = 0.4;
         p.channels.iter_mut().for_each(|c| c.solo = false);
-        let groups = stem_groups(&p);
+        let groups = stem_groups(&p, StemSplit::Mixer);
         let g = &groups[0];
         let sp = stem_project(&p, g);
         for ch in &sp.channels {

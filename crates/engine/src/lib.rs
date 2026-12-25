@@ -30,7 +30,7 @@ pub use render::{
     ExportFormat, RenderChannel, RenderFxSlot, RenderedAudio, SongSchedule, render_song,
     render_song_with_fx, write_audio,
 };
-pub use stems::{StemGroup, conform_length, stem_file_stem, stem_groups, stem_needs, StemNeeds, stem_length_samples, stem_project};
+pub use stems::{StemGroup, StemSplit, conform_length, stem_file_stem, stem_groups, stem_needs, StemNeeds, stem_length_samples, stem_project};
 pub use stretch::{SampleStretch, StretchMode};
 pub use routing::{Routing, check as check_routing, takes_sidechain};
 pub use tempo::{BeatGrid, Signature, TempoMap, TimeChange};

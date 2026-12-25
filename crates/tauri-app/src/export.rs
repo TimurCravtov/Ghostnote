@@ -187,13 +187,19 @@ pub struct ExportOptionsDto {
     /// MP3 bitrate.
     kbps: Option<u16>,
     sample_rate: Option<u32>,
+    /// All tracks: what gets a file of its own.
+    #[serde(default)]
+    split: engine::StemSplit,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct StemOptionsDto {
-    /// WAV bit depth: 16, 24, or 32 (float).
-    bits: Option<u16>,
-    sample_rate: Option<u32>,
+impl ExportOptionsDto {
+    /// The format, its file extension and its name in the file dialog.
+    fn format(&self) -> (ExportFormat, &'static str, &'static str) {
+        match self.format.as_str() {
+            "mp3" => (ExportFormat::Mp3 { kbps: self.kbps.unwrap_or(320) }, "mp3", "MP3 audio"),
+            _ => (ExportFormat::Wav { bits: self.bits.unwrap_or(24) }, "wav", "WAV audio"),
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -312,10 +318,7 @@ fn ended(app: &AppHandle) {
 /// or `None` if the user picked none.
 #[tauri::command]
 pub fn export_song(app: AppHandle, state: State<AppState>, options: ExportOptionsDto) -> Result<Option<String>, String> {
-    let (format, ext, label) = match options.format.as_str() {
-        "mp3" => (ExportFormat::Mp3 { kbps: options.kbps.unwrap_or(320) }, "mp3", "MP3 audio"),
-        _ => (ExportFormat::Wav { bits: options.bits.unwrap_or(24) }, "wav", "WAV audio"),
-    };
+    let (format, ext, label) = options.format();
     let file_name = {
         let daw = state.daw.lock().map_err(err)?;
         daw.check_export()?;
@@ -351,26 +354,26 @@ pub fn export_song(app: AppHandle, state: State<AppState>, options: ExportOption
     Ok(Some(shown))
 }
 
-/// Asks for a folder, then renders one WAV per mixer track into `<project> - stems` inside it, in
-/// the background. Returns the folder the stems go to, or `None` if the user picked none.
+/// Asks for a folder, then renders a file for every mixer track or instrument into
+/// `<project> - tracks` inside it, in the background. Returns the folder the files go to, or `None` if the user picked none.
 #[tauri::command]
-pub fn export_stems(app: AppHandle, state: State<AppState>, options: StemOptionsDto) -> Result<Option<String>, String> {
+pub fn export_stems(app: AppHandle, state: State<AppState>, options: ExportOptionsDto) -> Result<Option<String>, String> {
+    let (format, ext, _) = options.format();
     let groups_of = |daw: &DawState| {
         daw.check_export()?;
-        let groups = engine::stem_groups(&daw.project);
+        let groups = engine::stem_groups(&daw.project, options.split);
         if groups.is_empty() { Err("No instrument plays in the arrangement, so there is nothing to export".to_string()) } else { Ok(groups) }
     };
     groups_of(&*state.daw.lock().map_err(err)?)?;
-    let Some(parent) = rfd::FileDialog::new().set_title("Export stems to…").pick_folder() else {
+    let Some(parent) = rfd::FileDialog::new().set_title("Export tracks to…").pick_folder() else {
         return Ok(None);
     };
 
     let mut daw = state.daw.lock().map_err(err)?;
     let groups = groups_of(&daw)?;
-    let dir = parent.join(format!("{} - stems", file_stem(&daw.project)));
+    let dir = parent.join(format!("{} - tracks", file_stem(&daw.project)));
     std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     let sample_rate = daw.export_rate(options.sample_rate);
-    let bits = options.bits.unwrap_or(24);
     let project = daw.project.clone();
     let length = engine::stem_length_samples(&project, sample_rate as u32);
 
@@ -380,13 +383,13 @@ pub fn export_stems(app: AppHandle, state: State<AppState>, options: StemOptions
         let stem = engine::stem_project(&project, group);
         let needs = engine::stem_needs(&project, group);
         let plan = daw.plan_render(&stem, sample_rate, Some(&needs.channel_ids), &FxScope::Inserts(needs.inserts));
-        let path = dir.join(format!("{}.wav", engine::stem_file_stem(i, group)));
+        let path = dir.join(format!("{}.{ext}", engine::stem_file_stem(i, group)));
         jobs.push(Job { project: stem, plan, path });
     }
 
     let shown = dir.display().to_string();
     in_background(app, daw, move |app, cancel, progress| {
-        let result = render_stems(app, jobs, sample_rate, length, bits, cancel, progress);
+        let result = render_stems(app, jobs, sample_rate, length, format, cancel, progress);
         if result.is_err() {
             // Goes only when it is empty.
             let _ = std::fs::remove_dir(&dir);
@@ -403,7 +406,7 @@ fn render_stems(
     jobs: Vec<Job>,
     sample_rate: f32,
     length: usize,
-    bits: u16,
+    format: ExportFormat,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(f32),
 ) -> Result<(usize, f32), String> {
@@ -415,7 +418,7 @@ fn render_stems(
         let mut audio = render(app, &job.project, job.plan, sample_rate, cancel, |p| progress((i as f32 + p) / total as f32))?;
         engine::conform_length(&mut audio, length);
         seconds = audio.left.len() as f32 / audio.sample_rate as f32;
-        engine::write_audio(&file.part, &audio, ExportFormat::Wav { bits })?;
+        engine::write_audio(&file.part, &audio, format)?;
         files.push(file);
     }
     for file in files {

@@ -846,13 +846,13 @@ mod tests {
 
     #[test]
     fn stems_render_one_track_each_and_line_up() {
-        use crate::stems::{conform_length, stem_groups, stem_length_samples, stem_project};
+        use crate::stems::{StemSplit, conform_length, stem_groups, stem_length_samples, stem_project};
         let mut project = Project::starter();
         project.arrangement = vec![ArrangementClip { id: 1, track: 0, bar: 0.0, pattern: 0, length_bars: 2.0, muted: false, offset_bars: 0.0, fade_in_bars: 0.0, fade_out_bars: 0.0 }];
         project.master_volume = 0.5;
         project.channels[0].mixer_track = Some(1);
         project.channels[1].mixer_track = Some(2);
-        let groups = stem_groups(&project);
+        let groups = stem_groups(&project, StemSplit::Mixer);
         assert!(groups.len() >= 2, "{groups:?}");
         let sr = 48_000u32;
         let want = stem_length_samples(&project, sr);
