@@ -11,6 +11,7 @@
 - A log file, for when something went wrong.
 - VST2 and VST3 plugins open their own window on macOS and Linux, as they do on Windows. The windows stay above Ghostnote, and the note keys of the computer keyboard play through them. On Linux they need X11, or XWayland on Wayland.
 - The AppImage can be updated by AppImage managers such as AppManager and AppImageUpdate: it says where new versions are and which one it is, and each release has a `.zsync` file, so only what changed is downloaded.
+- Export all tracks from the Export window: a file for every mixer track or for every instrument, as WAV or MP3.
 
 ### Changed
 
